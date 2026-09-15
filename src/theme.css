@@ -29,7 +29,9 @@
 :root[data-theme="light"] .progress-track,:root[data-theme="system"] .progress-track{background:#d7dfe6}
 :root[data-theme="light"] .progress-track i,:root[data-theme="system"] .progress-track i{background:#00AEAE}
 :root[data-theme="light"] .log-box,:root[data-theme="system"] .log-box{border-color:var(--border);color:#00AEAE;scrollbar-color:#aeb9c5 #eef2f5}
-:root[data-theme="light"] .log-clear{color:#4c5966}:root[data-theme="light"] .log-clear:hover{color:#17202a;background:#dce4eb}:root[data-theme="light"] .log-clear:active{color:#17202a;background:#cbd5df}
+:root[data-theme="dark"] .theme-button,:root[data-theme="dark"] .registry-clear{background:#171717;color:#f3f4f6;border:1px solid #6b6b6b}:root[data-theme="dark"] .theme-button:hover,:root[data-theme="dark"] .registry-clear:hover{background:#202124;color:#fff;border-color:#8b949e}:root[data-theme="dark"] .theme-button:active,:root[data-theme="dark"] .registry-clear:active{background:#2a2a2d;border-color:#a1a1aa}
+:root[data-theme="light"] .settings-row>.registry-clear{background:var(--control);color:var(--text);border-color:var(--border)}
+@media (prefers-color-scheme:dark){:root[data-theme="system"] .theme-button,:root[data-theme="system"] .registry-clear{background:#171717;color:#f3f4f6;border:1px solid #6b6b6b}:root[data-theme="system"] .theme-button:hover,:root[data-theme="system"] .registry-clear:hover{background:#202124;color:#fff;border-color:#8b949e}:root[data-theme="system"] .theme-button:active,:root[data-theme="system"] .registry-clear:active{background:#2a2a2d;border-color:#a1a1aa}}:root[data-theme="light"] .settings-row>.registry-clear:hover{background:#dce4eb;color:#17202a;border-color:#aab7c4}:root[data-theme="light"] .settings-row>.registry-clear:active{background:#cbd5df;color:#17202a}:root[data-theme="light"] .log-clear{color:#4c5966}:root[data-theme="light"] .log-clear:hover{color:#17202a;background:#dce4eb}:root[data-theme="light"] .log-clear:active{color:#17202a;background:#cbd5df}
 :root[data-theme="light"] .secondary,:root[data-theme="system"] .secondary{background:var(--surface);color:var(--text);border-color:var(--border)}
 :root[data-theme="light"] .primary,:root[data-theme="system"] .primary{background:#17202a;color:#fff}
 :root[data-theme="light"] .check:hover,:root[data-theme="system"] .check:hover{background:#17202a0c;color:var(--text)}
@@ -45,7 +47,7 @@
 :root[data-theme="light"] .drop-hint,:root[data-theme="system"] .drop-hint{color:#687482}
 :root[data-theme="light"] .drop-tag.ok,:root[data-theme="system"] .drop-tag.ok{color:#008b8b;border-color:#b8e5e5;background:#e1f7f7}
 :root[data-theme="light"] .drop-tag.bad,:root[data-theme="system"] .drop-tag.bad{color:#b42318;border-color:#f1c3bf;background:#fff0ee}
-.theme-button{grid-column:auto;height:26px;padding:3px 2px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.theme-button{grid-column:auto;height:26px;padding:3px 2px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.registry-clear{overflow:visible;text-overflow:clip}
 :root[data-theme="light"] .update-version:hover,:root[data-theme="system"] .update-version:hover{color:#000}
 :root[data-theme="light"] .latest-version,:root[data-theme="system"] .latest-version{color:#000;text-shadow:0 0 6px #0005}
 :root[data-theme="light"] .update-overlay,:root[data-theme="system"] .update-overlay{background:#eef3f6dd}
