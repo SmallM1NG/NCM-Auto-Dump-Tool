@@ -23,6 +23,9 @@ pub struct Config {
     /// Start hidden in the tray and begin monitoring immediately.
     #[serde(default)]
     pub silent_start: bool,
+    /// Start NADT automatically for the current Windows user.
+    #[serde(default)]
+    pub autostart: bool,
     /// 主题模式：dark、light 或 system。
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -63,7 +66,7 @@ impl Default for Config {
             .unwrap_or_else(|| PathBuf::from("."))
             .join("Downloads")
             .join("NADT Export");
-        Self { download_dir:String::new(), output_dir:output_dir.to_string_lossy().into_owned(), enable_notification:true, enable_sound:true, enable_tray_flash:true, minimal_metadata:false, embed_lrc:false, shred_mode:false, first_run:true, always_on_top:false, close_to_tray:false, silent_start:false, theme:default_theme(), total_processed:0, window:None }
+        Self { download_dir:String::new(), output_dir:output_dir.to_string_lossy().into_owned(), enable_notification:true, enable_sound:true, enable_tray_flash:true, minimal_metadata:false, embed_lrc:false, shred_mode:false, first_run:true, always_on_top:false, close_to_tray:false, silent_start:false, autostart:false, theme:default_theme(), total_processed:0, window:None }
     }
 }
 
