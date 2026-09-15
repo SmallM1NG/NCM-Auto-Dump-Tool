@@ -23,11 +23,35 @@ pub fn save_config(app: tauri::AppHandle, state: State<'_, AppState>, config: Co
     // `total_processed` is intentionally not part of the diff: it is not a
     // user-editable setting.
     let _ = &old;
-    crate::logger::write(Some(&app), "INFO", if changed.is_empty() { "配置保存（无变化）".to_string() } else { format!("配置变更: {}", changed.join(", ")) });
+    if !changed.is_empty() { crate::logger::write(Some(&app), "INFO", format!("配置变更: {}", changed.join(", "))); }
     Ok(())
 }
 #[tauri::command]
 pub fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(), String> { window.set_always_on_top(enabled).map_err(|e| e.to_string()) }
+
+fn set_autostart_registry(enabled: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let script = if enabled {
+        "$key='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; New-Item -Path $key -Force | Out-Null; $value='\"' + $env:NADT_EXE + '\" --startup'; New-ItemProperty -Path $key -Name 'NADT' -Value $value -PropertyType String -Force | Out-Null"
+    } else {
+        "$key='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; Remove-ItemProperty -Path $key -Name 'NADT' -ErrorAction SilentlyContinue"
+    };
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("NADT_EXE", exe)
+        .creation_flags(0x08000000)
+        .status().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("修改开机启动注册表失败".into()) }
+}
+
+#[tauri::command]
+pub fn set_autostart(app: tauri::AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    match set_autostart_registry(enabled) {
+        Ok(()) => { crate::logger::write(Some(&app), "INFO", if enabled { "已启用开机启动" } else { "已禁用开机启动" }); Ok(()) }
+        Err(e) => { crate::logger::write(Some(&app), "ERROR", format!("开机启动设置失败: {}", e)); if let Ok(mut cfg) = state.config.lock() { cfg.autostart = !enabled; } Err(e) }
+    }
+}
 /// Hide the window into the tray instead of closing the application.
 /// Hide the window into the tray, remembering its geometry first.
 #[tauri::command]
@@ -41,12 +65,12 @@ pub fn hide_window(window: tauri::Window, app: tauri::AppHandle, state: State<'_
 pub fn clear_notification_registry(app: tauri::AppHandle) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     // 清理当前及旧版本曾使用过的通知注册标识。
-    let script = r#"$ids=@('NADT','com.nadt.app','com.nadt.ncmtool'); $paths=@('HKCU:\Software\Classes\AppUserModelId','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings'); foreach($p in $paths){ foreach($k in (Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.PSChildName })){ Write-Output ($p + '\' + $k.PSChildName); Remove-Item -Path $k.PSPath -Recurse -Force -ErrorAction SilentlyContinue } }"#;
-    crate::logger::write(Some(&app), "INFO", "开始清理通知注册表");
+    let script = r#"$ids=@('NADT','com.nadt.app','com.nadt.ncmtool'); $paths=@('HKCU:\Software\Classes\AppUserModelId','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings'); foreach($p in $paths){ foreach($k in (Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.PSChildName })){ Write-Output ($p + '\' + $k.PSChildName); Remove-Item -Path $k.PSPath -Recurse -Force -ErrorAction SilentlyContinue } }; $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; if(Get-ItemProperty -Path $run -Name 'NADT' -ErrorAction SilentlyContinue){ Write-Output ($run + '\NADT'); Remove-ItemProperty -Path $run -Name 'NADT' -ErrorAction SilentlyContinue }"#;
+    crate::logger::write(Some(&app), "INFO", "开始清理注册表条目");
     let output = std::process::Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command",script]).creation_flags(0x08000000).output().map_err(|e| e.to_string())?;
     if !output.status.success() {
         crate::logger::write(Some(&app), "ERROR", "清理失败");
-        return Err("清理通知注册表失败".into());
+        return Err("清理注册表条目失败".into());
     }
     // Each removed key is reported so the log shows exactly what was touched.
     let removed: Vec<String> = String::from_utf8_lossy(&output.stdout)
@@ -59,7 +83,7 @@ pub fn clear_notification_registry(app: tauri::AppHandle) -> Result<(), String> 
         return Err("没有找到需要清理的注册项".into());
     }
     for item in &removed {
-        crate::logger::write(Some(&app), "INFO", format!("已删除 {}", item));
+        crate::logger::write(Some(&app), "INFO", format!("已清理注册表条目: {}", item));
     }
     crate::logger::write(Some(&app), "INFO", format!("清理完成，共 {} 项", removed.len()));
     Ok(())
