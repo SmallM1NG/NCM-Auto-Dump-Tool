@@ -43,11 +43,11 @@ pub struct AppState {
 
 /// Minimum window size in logical pixels (enforced on drag resize).
 const MIN_W: f64 = 420.0;
-const MIN_H: f64 = 700.0;
+const MIN_H: f64 = 724.0;
 
 /// Window size used the first time the app runs, centred on the primary monitor.
 const DEFAULT_W: f64 = 420.0;
-const DEFAULT_H: f64 = 700.0;
+const DEFAULT_H: f64 = 724.0;
 
 /// Whether a saved window rectangle still overlaps a connected monitor.
 ///
@@ -227,8 +227,8 @@ pub fn run() {
             // logs the outcome itself, so only failures need a note here.
             if silent_start {
                 let state = app.state::<AppState>();
-                if let Err(e) = tauri_commands::start_monitor(app.handle().clone(), state) {
-                    logger::write(Some(app.handle()), "ERROR", format!("静默启动: 自动启用监控失败: {}", e));
+                if tauri_commands::start_monitor(app.handle().clone(), state).is_err() {
+                    // start_monitor records the concrete failure once.
                 }
             }
             Ok(())
@@ -241,7 +241,7 @@ pub fn run() {
                 tauri_commands::quit_app(window.app_handle().clone(), window.state::<AppState>());
             }
         })
-        .invoke_handler(tauri::generate_handler![tauri_commands::get_config, tauri_commands::save_config, tauri_commands::set_always_on_top, tauri_commands::hide_window, tauri_commands::clear_notification_registry, tauri_commands::is_monitoring, tauri_commands::get_logs, tauri_commands::enqueue_files, tauri_commands::resolve_download_dir, tauri_commands::start_monitor, tauri_commands::stop_monitor, tauri_commands::quit_app])
+        .invoke_handler(tauri::generate_handler![tauri_commands::get_config, tauri_commands::save_config, tauri_commands::set_always_on_top, tauri_commands::set_autostart, tauri_commands::hide_window, tauri_commands::clear_notification_registry, tauri_commands::is_monitoring, tauri_commands::get_logs, tauri_commands::enqueue_files, tauri_commands::resolve_download_dir, tauri_commands::start_monitor, tauri_commands::stop_monitor, tauri_commands::quit_app])
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
 }
