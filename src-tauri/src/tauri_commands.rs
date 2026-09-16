@@ -32,7 +32,7 @@ pub fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(), Str
 fn set_autostart_registry(enabled: bool) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let script = if enabled {
-        "$key='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; New-Item -Path $key -Force | Out-Null; $value='\"' + $env:NADT_EXE + '\" --startup'; New-ItemProperty -Path $key -Name 'NADT' -Value $value -PropertyType String -Force | Out-Null"
+        "$key='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; if(-not (Test-Path -LiteralPath $key)){ New-Item -Path $key -ItemType RegistryKey | Out-Null }; $value='\"' + $env:NADT_EXE + '\" --startup'; Set-ItemProperty -LiteralPath $key -Name 'NADT' -Value $value -Type String"
     } else {
         "$key='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; Remove-ItemProperty -Path $key -Name 'NADT' -ErrorAction SilentlyContinue"
     };
