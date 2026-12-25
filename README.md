@@ -35,13 +35,12 @@ NCM-Auto-Dump-Tool（简称 NADT）是一款简单的小工具，可以自动监
 <a id="功能展示"></a>
 ## 功能展示 ✨
 
-### 持续监控 / 自动转换
+### 持续监控 / 手动拖拽
 
-<div align="center"><img width="1024" src="Docs/imgs/monitor.webp" alt="持续监控与自动转换"></div>
-
-### 手动拖拽
-
-<div align="center"><img width="1024" src="Docs/imgs/drag-drop.webp" alt="手动拖拽文件"></div>
+<div align="center">
+  <img width="49%" src="Docs/imgs/monitor.webp" alt="持续监控与自动转换">
+  <img width="49%" src="Docs/imgs/drag-drop.webp" alt="手动拖拽文件">
+</div>
 
 ### Tag 写入
 
