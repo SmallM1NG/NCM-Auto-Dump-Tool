@@ -1,4 +1,4 @@
-use std::{fs, io, path::Path};
+use std::io;
 
 /// `作词: X` -> `作词 : X`, matching the spacing used by reference players.
 fn normalise_meta(s: &str) -> String {
@@ -136,16 +136,15 @@ fn add_id3_frame(data: Vec<u8>, id: &[u8; 4], body: &[u8]) -> Vec<u8> {
 /// All other frames (album, track number, comments, encoder, ...) are dropped,
 /// which is what the "极简模式" option promises. Lyrics survive because the
 /// option is independent from the LRC embedding feature.
-pub fn minimal_id3(path: &Path) -> io::Result<()> {
-    let data = fs::read(path)?;
+pub fn minimal_id3_bytes(data: Vec<u8>) -> io::Result<Vec<u8>> {
     if !data.starts_with(b"ID3") || data.len() < 10 {
-        return Ok(()); // no tag: nothing to trim
+        return Ok(data); // no tag: nothing to trim
     }
     let size = ((data[6] as usize & 0x7f) << 21) | ((data[7] as usize & 0x7f) << 14)
         | ((data[8] as usize & 0x7f) << 7) | (data[9] as usize & 0x7f);
     let tag_end = 10 + size;
     if tag_end > data.len() {
-        return Ok(());
+        return Ok(data);
     }
 
     // Collect the frames we want to keep, in order.
@@ -174,15 +173,14 @@ pub fn minimal_id3(path: &Path) -> io::Result<()> {
     out.push((new_size & 0x7f) as u8);
     out.extend_from_slice(&new_tag);
     out.extend_from_slice(&data[tag_end..]);
-    fs::write(path, out)
+    Ok(out)
 }
 
 /// Rewrite a FLAC VORBIS_COMMENT block so it keeps only TITLE, ARTIST and LYRICS.
 ///
 /// The PICTURE block is left untouched, matching "只保留 Title Artist 和封面".
 /// LYRICS is preserved because 极简模式 and lyric embedding are independent.
-pub fn minimal_flac(path: &Path) -> io::Result<()> {
-    let mut data = fs::read(path)?;
+pub fn minimal_flac_bytes(data: &mut Vec<u8>) -> io::Result<()> {
     if !data.starts_with(b"fLaC") {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "not FLAC"));
     }
@@ -240,13 +238,13 @@ pub fn minimal_flac(path: &Path) -> io::Result<()> {
     block.extend_from_slice(&(new_body.len() as u32).to_be_bytes()[1..]);
     block.extend_from_slice(&new_body);
     data.splice(header..body_start + len, block);
-    fs::write(path, data)
+    Ok(())
 }
 
 /// Append lyrics as a `TXXX` frame named `LYRICS`, UTF-16 encoded with CRLF line
 /// endings. This matches the layout used by the reference MP3 file and is what
 /// most Chinese players (NetEase, Foobar2000) read back.
-pub fn append_id3_lyrics(path: &Path, lyrics: &[u8]) -> io::Result<()> {
+pub fn append_id3_lyrics_bytes(data: Vec<u8>, lyrics: &[u8]) -> io::Result<Vec<u8>> {
     let text = String::from_utf8_lossy(lyrics).replace('\n', "\r\n");
     // TXXX body: encoding(1) + description + NUL + value
     let mut b = vec![1u8]; // UTF-16 with BOM
@@ -255,18 +253,17 @@ pub fn append_id3_lyrics(path: &Path, lyrics: &[u8]) -> io::Result<()> {
     b.extend_from_slice(&[0, 0]); // description terminator (UTF-16 NUL)
     b.extend_from_slice(&[0xff, 0xfe]); // BOM for the value
     for u in text.encode_utf16() { b.extend_from_slice(&u.to_le_bytes()); }
-    fs::write(path, add_id3_frame(fs::read(path)?, b"TXXX", &b))
+    Ok(add_id3_frame(data, b"TXXX", &b))
 }
 
-pub fn append_id3_metadata(path: &Path, title: &str, artist: &str, album: &str, pic_type: u8) -> io::Result<()> {
-    let mut d = fs::read(path)?;
+pub fn append_id3_metadata_bytes(mut data: Vec<u8>, title: &str, artist: &str, album: &str, pic_type: u8) -> Vec<u8> {
     for (id, value) in [(&b"TIT2" as &[u8; 4], title), (&b"TPE1" as &[u8; 4], artist), (&b"TALB" as &[u8; 4], album)] {
         let mut b = vec![3];
         b.extend_from_slice(value.as_bytes());
-        d = add_id3_frame(d, id, &b);
+        data = add_id3_frame(data, id, &b);
     }
     let _ = pic_type;
-    fs::write(path, d)
+    data
 }
 
 /// Insert one metadata block into a FLAC stream.
@@ -386,24 +383,20 @@ fn upsert_flac_comments(data: &mut Vec<u8>, entries: &[String]) -> io::Result<()
     }
 }
 
-pub fn append_flac_lyrics(path: &Path, lyrics: &[u8]) -> io::Result<()> {
+pub fn append_flac_lyrics_bytes(data: &mut Vec<u8>, lyrics: &[u8]) -> io::Result<()> {
     if lyrics.is_empty() {
         return Ok(());
     }
-    let mut data = fs::read(path)?;
     let text = String::from_utf8_lossy(lyrics);
-    upsert_flac_comments(&mut data, &[format!("LYRICS={text}")])?;
-    fs::write(path, data)
+    upsert_flac_comments(data, &[format!("LYRICS={text}")])
 }
 
-pub fn append_flac_metadata(path: &Path, title: &str, artist: &str, album: &str) -> io::Result<()> {
-    let mut data = fs::read(path)?;
+pub fn append_flac_metadata_bytes(data: &mut Vec<u8>, title: &str, artist: &str, album: &str) -> io::Result<()> {
     let entries = [format!("TITLE={title}"), format!("ARTIST={artist}"), format!("ALBUM={album}")];
-    upsert_flac_comments(&mut data, &entries)?;
-    fs::write(path, data)
+    upsert_flac_comments(data, &entries)
 }
 
-pub fn append_id3_cover(path: &Path, cover: &[u8]) -> io::Result<()> {
+pub fn append_id3_cover_bytes(data: Vec<u8>, cover: &[u8]) -> Vec<u8> {
     let mime: &[u8] = if cover.starts_with(&[0x89, 0x50, 0x4e, 0x47]) { b"image/png" } else { b"image/jpeg" };
     // APIC body: text encoding, MIME type (NUL terminated), picture type,
     // description (NUL terminated with its encoding), then the image data.
@@ -413,11 +406,10 @@ pub fn append_id3_cover(path: &Path, cover: &[u8]) -> io::Result<()> {
     b.push(3); // picture type 3 = front cover
     b.push(0); // empty description
     b.extend_from_slice(cover);
-    fs::write(path, add_id3_frame(fs::read(path)?, b"APIC", &b))
+    add_id3_frame(data, b"APIC", &b)
 }
 
-pub fn append_flac_cover(path: &Path, cover: &[u8]) -> io::Result<()> {
-    let mut data = fs::read(path)?;
+pub fn append_flac_cover_bytes(data: &mut Vec<u8>, cover: &[u8]) -> io::Result<()> {
     let mime = if cover.starts_with(&[0x89, 0x50, 0x4e, 0x47]) { "image/png" } else { "image/jpeg" };
     let mut p = Vec::new();
     p.extend_from_slice(&3u32.to_be_bytes()); // picture type: front cover
@@ -430,8 +422,7 @@ pub fn append_flac_cover(path: &Path, cover: &[u8]) -> io::Result<()> {
     p.extend_from_slice(&0u32.to_be_bytes()); // colors
     p.extend_from_slice(&(cover.len() as u32).to_be_bytes());
     p.extend_from_slice(cover);
-    insert_flac_block(&mut data, 6, &p)?;
-    fs::write(path, data)
+    insert_flac_block(data, 6, &p)
 }
 
 #[cfg(test)]
@@ -459,10 +450,6 @@ mod tests {
     /// Writing metadata twice must not duplicate frames in the ID3 tag.
     #[test]
     fn id3_frames_are_replaced_not_duplicated() {
-        let dir = std::env::temp_dir().join("nadt-tag-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("dup.mp3");
         // Minimal payload: an ID3 tag with one TIT2 frame, then audio bytes.
         let mut data = b"ID3\x03\x00\x00\x00\x00\x00\x0e".to_vec();
         let body = b"\x03Old";
@@ -471,12 +458,9 @@ mod tests {
         data.extend_from_slice(&[0, 0]);
         data.extend_from_slice(body);
         data.extend_from_slice(b"\xff\xfb\x90\x00audio");
-        std::fs::write(&path, &data).unwrap();
 
-        append_id3_metadata(&path, "New Title", "New Artist", "New Album", 3).unwrap();
-        append_id3_metadata(&path, "New Title", "New Artist", "New Album", 3).unwrap();
-
-        let out = std::fs::read(&path).unwrap();
+        let data = append_id3_metadata_bytes(data, "New Title", "New Artist", "New Album", 3);
+        let out = append_id3_metadata_bytes(data, "New Title", "New Artist", "New Album", 3);
         let ids = frame_ids(&out);
         for id in ["TIT2", "TPE1", "TALB"] {
             assert_eq!(ids.iter().filter(|x| x.as_str() == id).count(), 1, "{id} duplicated in {ids:?}");

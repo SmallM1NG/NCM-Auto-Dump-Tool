@@ -13,7 +13,7 @@
 	<a href="https://github.com/SmallM1NG/NCM-Auto-Dump-Tool/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/SmallM1NG/NCM-Auto-Dump-Tool?style=for-the-badge"></a>
 </p>
 
-<p align="center"><a href="#项目介绍">项目介绍</a> · <a href="#功能展示">功能展示</a> · <a href="#如何安装">如何安装</a> · <a href="#如何使用">如何使用</a> · <a href="#其他内容">其他内容</a></p>
+<p align="center"><a href="#项目介绍">项目介绍</a> · <a href="#功能展示">功能展示</a> · <a href="#如何安装">如何安装</a> · <a href="#如何使用">如何使用</a> · <a href="#其他内容">其他内容</a> · <a href="Docs/md/CHANGELOG.md">更改日志</a></p>
 
 ---
 
@@ -24,15 +24,13 @@ NCM-Auto-Dump-Tool（简称 NADT）是一款简单的小工具，可以自动监
 
 在监控启动后 NADT 会持续监控指定的下载目录，在发现新的 NCM 文件后自动将其加入处理队列并执行转换，随后输出到指定的输出目录。
 
-除此之外，NADT 也支持也支持手动拖拽 NCM 文件添加至处理队列并排队参与转换，同时支持系统通知提示，静默启动，Tag 写入，自动清理已转换的 NCM 文件，自动写入对应 LRC 歌词文件等功能。
-
-**性能实测：50 首 FLAC 格式文件，共 1.5 GB，解密总耗时约 10 秒（无精简模式、无 LRC 文件写入、无删除原文件）**
+除此之外，NADT 也支持手动拖拽 NCM 文件添加至处理队列并多线程并发转换，同时支持系统通知提示，静默启动，Tag 写入，自动清理已转换的 NCM 文件，自动写入对应 LRC 歌词文件等功能。
 
 > 使用本项目时请务必遵守相关法律法规，尊重网易云音乐的服务条款
 
 > 使用过程中产生的任何问题均与作者无关，请自行承担风险
 
-> 本项目以 GPLv3 开源，使用、修改或分发时请遵守该协议
+> 本项目以 [GPLv3](LICENSE) 开源，使用、修改或分发时请遵守该协议
 
 <a id="功能展示"></a>
 ## 功能展示 ✨
@@ -51,10 +49,6 @@ NCM-Auto-Dump-Tool（简称 NADT）是一款简单的小工具，可以自动监
   <img width="1024" src="Docs/imgs/tag-writing-1.png" alt="Tag 写入">
   <img width="1024" src="Docs/imgs/tag-writing-2.png" alt="Tag 写入">
 </div>
-
-### 自动清理
-
-<div align="center"><img width="1024" src="Docs/imgs/auto-clean.webp" alt="自动清理已转换文件"></div>
 
 ### 系统通知
 
@@ -87,7 +81,7 @@ NCM-Auto-Dump-Tool（简称 NADT）是一款简单的小工具，可以自动监
 
 ### 1. 设置 **下载目录**
 
-在“**网易云下载目录**”中选择包含 `VipSongsDownload` 的下载根目录，或直接选择 `VipSongsDownload` 文件夹。
+请选择到网易云音乐下载目录下的 `VipSongsDownload` 文件夹（如果选了它的上一级目录，软件也会自动定位到其中的 `VipSongsDownload`）。
 
 ### 2. 设置 **输出目录**
 
@@ -103,12 +97,16 @@ NCM-Auto-Dump-Tool（简称 NADT）是一款简单的小工具，可以自动监
 
 ### 5. **偏好配置**
 
-你可以按需求调整“**通知设置**”和“**输出设置**”中的配置项。如变更配置时监控处于启用状态，则只有在下一次启动监控时才会应用配置变更；**手动拖入**为即时变更。
+点击右下角「**软件设置**」按钮，可按需求调整「**输出设置**」「**通知设置**」和「**其他设置**」（含处理线程数、深浅主题、窗口置顶、托盘驻留、开机启动、静默启动与注册表清理等）。监控处于启用状态时「软件设置」不可点击，如需修改配置请先停止监控。
 
 ---
 
 <a id="其他内容"></a>
 ## 其他内容 📚
+
+<p align="center"><a href="Docs/md/CHANGELOG.md">更改日志</a></p>
+
+---
 
 ### 补充说明 💡
 

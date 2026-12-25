@@ -1,7 +1,8 @@
 use crate::settings::{self, Config};
 use crate::AppState;
 use tauri::{State, Emitter, Manager};
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::channel};
+use std::collections::{HashSet, VecDeque};
+use std::sync::{Arc, Condvar, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}, mpsc::channel};
 
 #[tauri::command]
 pub fn get_config(state: State<'_, AppState>) -> Config { state.config.lock().expect("config lock poisoned").clone() }
@@ -200,10 +201,18 @@ pub fn start_monitor(app: tauri::AppHandle, state: State<'_, AppState>) -> Resul
     Ok(())
 }
 
-/// Start the single work queue. Called once at startup.
+struct WorkQueue {
+    queue: VecDeque<String>,
+    in_flight: HashSet<String>,
+    slot_mask: u8,
+    closed: bool,
+}
+
+/// Start the shared work queue. Called once at startup.
 ///
-/// Every job reads the current settings when it starts, so a config change
-/// applies to the next file rather than to the one already running.
+/// Uses a zero-polling Condvar + VecDeque scheduler with strict 1..=8 slot
+/// allocation, in-flight deduplication, non-blocking notifications, and
+/// batch-end config persistence.
 pub fn start_queue(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
     let mut slot = match state.queue_tx.lock() { Ok(g) => g, Err(_) => return };
@@ -212,71 +221,157 @@ pub fn start_queue(app: &tauri::AppHandle) {
     *slot = Some(tx);
     drop(slot);
 
-    let app = app.clone();
-    let pending = state.pending.clone();
-    let processed = state.processed.clone();
-    let busy = state.busy.clone();
-    std::thread::spawn(move || {
-        while let Ok(input) = rx.recv() {
-            // The task has left the queue: decrement before doing any work so
-            // the pending count always reflects what is still waiting.
-            let depth = pending.load(Ordering::Relaxed).saturating_sub(1);
-            pending.store(depth, Ordering::Relaxed);
+    let shared = Arc::new((
+        Mutex::new(WorkQueue {
+            queue: VecDeque::new(),
+            in_flight: HashSet::new(),
+            slot_mask: 0,
+            closed: false,
+        }),
+        Condvar::new(),
+    ));
 
-            let state = app.state::<AppState>();
-            let cfg = state.config.lock().map(|c| c.clone()).unwrap_or_default();
-            let output = std::path::PathBuf::from(&cfg.output_dir);
-            let filename = std::path::Path::new(&input).file_name().and_then(|x| x.to_str()).unwrap_or(&input).to_string();
-            let done_so_far = processed.load(Ordering::Relaxed);
-
-            if !output.is_dir() {
-                crate::logger::write(Some(&app), "ERROR", format!("输出目录不存在，跳过 {}: {}", filename, output.display()));
-                let _ = app.emit("queue-progress", serde_json::json!({
-                    "state": "failed", "file": filename, "status": "输出目录不存在",
-                    "progress": 0, "queued": depth, "processed": done_so_far
-                }));
-                continue;
-            }
-
-            busy.store(true, Ordering::Relaxed);
-            let job = crate::pipeline::Job { input, filename: filename.clone(), pending: depth, processed: done_so_far };
-            let result = crate::pipeline::process_job(&app, &cfg, &output, &job);
-            busy.store(false, Ordering::Relaxed);
-
-            if cfg.enable_notification {
-                let event = if result.is_ok() { "处理完成" } else { "处理失败" };
-                let detail = result.as_ref().map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string()).unwrap_or_else(|_| filename.clone());
-                crate::desktop_notify::send_notification(event, &detail, cfg.enable_sound);
-            }
-            if let Err(ref e) = result {
-                crate::logger::write(Some(&app), "ERROR", format!("处理失败 {}: {}", filename, e));
-            }
-
-            // Lifetime total, persisted so it survives restarts.
-            let mut total = 0u64;
-            if result.is_ok() {
-                let state = app.state::<AppState>();
-                let snapshot = state.config.lock().ok().map(|mut guard| {
-                    guard.total_processed = guard.total_processed.saturating_add(1);
-                    guard.clone()
-                });
-                if let Some(cfg) = snapshot {
-                    total = cfg.total_processed;
-                    let _ = crate::settings::save(&cfg);
+    // Feeder thread: blocks on rx (0% CPU when idle), deduplicates paths,
+    // and wakes workers immediately via Condvar.
+    {
+        let shared = shared.clone();
+        let pending = state.pending.clone();
+        std::thread::spawn(move || {
+            let (lock, cv) = &*shared;
+            for input in rx {
+                let key = input.to_lowercase();
+                let mut wq = match lock.lock() { Ok(g) => g, Err(e) => e.into_inner() };
+                if wq.in_flight.insert(key) {
+                    wq.queue.push_back(input);
+                    cv.notify_one();
+                } else {
+                    pending.fetch_sub(1, Ordering::Relaxed);
                 }
             }
-            let done = if result.is_ok() { processed.fetch_add(1, Ordering::Relaxed) + 1 } else { processed.load(Ordering::Relaxed) };
-            let _ = app.emit("queue-progress", serde_json::json!({
-                "state": if result.is_ok() { "completed" } else { "failed" },
-                "file": filename,
-                "status": match &result { Ok(_) => "已完成".to_string(), Err(e) => format!("失败: {}", e) },
-                "progress": if result.is_ok() { 100 } else { 0 },
-                "queued": pending.load(Ordering::Relaxed),
-                "processed": done,
-                "total": total
-            }));
+            if let Ok(mut wq) = lock.lock() {
+                wq.closed = true;
+                cv.notify_all();
+            }
+        });
+    }
+
+    let (notify_tx, notify_rx) = channel::<(&'static str, String, bool)>();
+    std::thread::spawn(move || {
+        for (event, detail, sound) in notify_rx {
+            crate::desktop_notify::send_notification(event, &detail, sound);
         }
     });
+
+    for worker in 0..8 {
+        let app = app.clone();
+        let shared = shared.clone();
+        let pending = state.pending.clone();
+        let processed = state.processed.clone();
+        let busy = state.busy.clone();
+        let notify_tx = notify_tx.clone();
+        std::thread::spawn(move || worker_loop(worker, app, shared, pending, processed, busy, notify_tx));
+    }
+}
+
+fn worker_loop(
+    worker: usize,
+    app: tauri::AppHandle,
+    shared: Arc<(Mutex<WorkQueue>, Condvar)>,
+    pending: Arc<AtomicUsize>,
+    processed: Arc<AtomicUsize>,
+    busy: Arc<AtomicUsize>,
+    notify_tx: std::sync::mpsc::Sender<(&'static str, String, bool)>,
+) {
+    let (lock, cv) = &*shared;
+    loop {
+        let (input, slot) = {
+            let mut wq = match lock.lock() { Ok(g) => g, Err(e) => e.into_inner() };
+            loop {
+                if wq.closed && wq.queue.is_empty() {
+                    return;
+                }
+                let allowed = app.state::<AppState>().config.lock()
+                    .map(|c| crate::settings::clamp_workers(c.workers) as usize)
+                    .unwrap_or(4)
+                    .clamp(1, 8);
+                if worker < allowed && !wq.queue.is_empty() {
+                    if let Some(slot) = (0..allowed).find(|&i| (wq.slot_mask & (1 << i)) == 0) {
+                        let input = wq.queue.pop_front().unwrap();
+                        wq.slot_mask |= 1 << slot;
+                        break (input, slot);
+                    }
+                }
+                wq = match cv.wait(wq) { Ok(g) => g, Err(e) => e.into_inner() };
+            }
+        };
+
+        let key = input.to_lowercase();
+        let depth = pending.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
+        let state = app.state::<AppState>();
+        let cfg = state.config.lock().map(|c| c.clone()).unwrap_or_default();
+        let output = std::path::PathBuf::from(&cfg.output_dir);
+        let filename = std::path::Path::new(&input).file_name().and_then(|x| x.to_str()).unwrap_or(&input).to_string();
+        let done_so_far = processed.load(Ordering::Relaxed);
+
+        if !output.is_dir() {
+            crate::logger::write(Some(&app), "ERROR", format!("输出目录不存在，跳过 {}: {}", filename, output.display()));
+            let _ = app.emit("queue-progress", serde_json::json!({
+                "state": "failed", "slot": slot, "file": filename,
+                "status": "输出目录不存在", "progress": 0, "queued": depth, "processed": done_so_far
+            }));
+            let mut wq = match lock.lock() { Ok(g) => g, Err(e) => e.into_inner() };
+            wq.in_flight.remove(&key);
+            wq.slot_mask &= !(1 << slot);
+            if !wq.queue.is_empty() { cv.notify_one(); }
+            continue;
+        }
+
+        busy.fetch_add(1, Ordering::Relaxed);
+        let job = crate::pipeline::Job { input, filename: filename.clone(), slot, pending: depth, processed: done_so_far };
+        let result = crate::pipeline::process_job(&app, &cfg, &output, &job);
+        let remaining_busy = busy.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
+
+        if cfg.enable_notification {
+            let event = if result.is_ok() { "处理完成" } else { "处理失败" };
+            let detail = result.as_ref().map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string()).unwrap_or_else(|_| filename.clone());
+            let _ = notify_tx.send((event, detail, cfg.enable_sound));
+        }
+        if let Err(ref e) = result {
+            crate::logger::write(Some(&app), "ERROR", format!("处理失败 {}: {}", filename, e));
+        }
+
+        let remaining_queued = pending.load(Ordering::Relaxed);
+        let mut total = 0u64;
+        {
+            let state = app.state::<AppState>();
+            if let Ok(mut guard) = state.config.lock() {
+                if result.is_ok() {
+                    guard.total_processed = guard.total_processed.saturating_add(1);
+                    total = guard.total_processed;
+                }
+                // Persist config when the batch drains (no pending & no other busy workers)
+                // regardless of whether the final item succeeded or failed.
+                if remaining_queued == 0 && remaining_busy == 0 {
+                    let _ = crate::settings::save(&guard);
+                }
+            };
+        }
+        let done = if result.is_ok() { processed.fetch_add(1, Ordering::Relaxed) + 1 } else { processed.load(Ordering::Relaxed) };
+        let _ = app.emit("queue-progress", serde_json::json!({
+            "state": if result.is_ok() { "completed" } else { "failed" },
+            "slot": slot, "file": filename,
+            "status": match &result { Ok(_) => "已完成".to_string(), Err(e) => format!("失败: {}", e) },
+            "progress": if result.is_ok() { 100 } else { 0 },
+            "queued": remaining_queued, "processed": done, "total": total
+        }));
+
+        // Release slot and dedup entry strictly AFTER emitting completion so
+        // no next job can clobber this slot's UI state.
+        let mut wq = match lock.lock() { Ok(g) => g, Err(e) => e.into_inner() };
+        wq.in_flight.remove(&key);
+        wq.slot_mask &= !(1 << slot);
+        if !wq.queue.is_empty() { cv.notify_one(); }
+    }
 }
 
 /// Add NCM files to the work queue from a drag-and-drop.
@@ -374,13 +469,13 @@ pub fn quit_app(app: tauri::AppHandle, state: State<'_, AppState>) {
     // The worker checks the stop flag between files, so anything still queued is
     // dropped immediately; only the song being decoded right now can be in
     // flight. Wait briefly for it so the output is never truncated.
-    if state.busy.load(Ordering::Relaxed) {
+    if state.busy.load(Ordering::Relaxed) > 0 {
         crate::logger::write(Some(&app), "INFO", "正在等待当前文件处理完成...");
         for _ in 0..50 {
-            if !state.busy.load(Ordering::Relaxed) { break; }
+            if state.busy.load(Ordering::Relaxed) == 0 { break; }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        if state.busy.load(Ordering::Relaxed) {
+        if state.busy.load(Ordering::Relaxed) > 0 {
             crate::logger::write(Some(&app), "ERROR", "等待超时 (5 秒)，强制退出");
         }
     }

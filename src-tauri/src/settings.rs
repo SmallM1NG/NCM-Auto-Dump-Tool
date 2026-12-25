@@ -26,6 +26,10 @@ pub struct Config {
     /// Start NADT automatically for the current Windows user.
     #[serde(default)]
     pub autostart: bool,
+    /// How many files may be decoded at the same time. Only 1, 2, 4, 6 and 8
+    /// are accepted; anything else falls back to 4.
+    #[serde(default = "default_workers")]
+    pub workers: u8,
     /// 主题模式：dark、light 或 system。
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -58,6 +62,12 @@ pub struct WindowState {
 }
 
 fn default_theme() -> String { "system".to_string() }
+fn default_workers() -> u8 { 4 }
+
+/// Keep the worker count on one of the sizes the UI can display.
+pub fn clamp_workers(value: u8) -> u8 {
+    match value { 1 | 2 | 4 | 6 | 8 => value, _ => 4 }
+}
 
 impl Default for Config {
     fn default()->Self {
@@ -66,7 +76,7 @@ impl Default for Config {
             .unwrap_or_else(|| PathBuf::from("."))
             .join("Downloads")
             .join("NADT Export");
-        Self { download_dir:String::new(), output_dir:output_dir.to_string_lossy().into_owned(), enable_notification:true, enable_sound:true, enable_tray_flash:true, minimal_metadata:false, embed_lrc:false, shred_mode:false, first_run:true, always_on_top:false, close_to_tray:false, silent_start:false, autostart:false, theme:default_theme(), total_processed:0, window:None }
+        Self { download_dir:String::new(), output_dir:output_dir.to_string_lossy().into_owned(), enable_notification:true, enable_sound:true, enable_tray_flash:true, minimal_metadata:false, embed_lrc:false, shred_mode:false, first_run:true, always_on_top:false, close_to_tray:false, silent_start:false, autostart:false, workers:default_workers(), theme:default_theme(), total_processed:0, window:None }
     }
 }
 
@@ -112,7 +122,8 @@ pub fn config_path() -> io::Result<PathBuf> { Ok(data_dir()?.join("settings.json
 pub fn load() -> Config {
     let Ok(path) = config_path() else { return Config::default() };
     if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(cfg) = serde_json::from_str::<Config>(&raw) {
+        if let Ok(mut cfg) = serde_json::from_str::<Config>(&raw) {
+            cfg.workers = clamp_workers(cfg.workers);
             ensure_output_dir(&cfg);
             return cfg;
         }

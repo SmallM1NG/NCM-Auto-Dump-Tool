@@ -1,6 +1,6 @@
 [package]
 name = "nadt"
-version = "0.1.3"
+version = "0.2.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -32,3 +32,5 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 winrt-notification = "0.5"
+webview2-com = "0.38"
+windows-core = "0.61"

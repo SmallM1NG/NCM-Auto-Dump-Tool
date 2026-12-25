@@ -31,7 +31,7 @@
 :root[data-theme="light"] .log-box,:root[data-theme="system"] .log-box{border-color:var(--border);color:#00AEAE;scrollbar-color:#aeb9c5 #eef2f5}
 :root[data-theme="dark"] .theme-button,:root[data-theme="dark"] .registry-clear{background:#171717;color:#f3f4f6;border:1px solid #6b6b6b}:root[data-theme="dark"] .theme-button:hover,:root[data-theme="dark"] .registry-clear:hover{background:#202124;color:#fff;border-color:#8b949e}:root[data-theme="dark"] .theme-button:active,:root[data-theme="dark"] .registry-clear:active{background:#2a2a2d;border-color:#a1a1aa}
 :root[data-theme="light"] .settings-row>.registry-clear{background:var(--control);color:var(--text);border-color:var(--border)}
-@media (prefers-color-scheme:dark){:root[data-theme="system"] .theme-button,:root[data-theme="system"] .registry-clear{background:#171717;color:#f3f4f6;border:1px solid #6b6b6b}:root[data-theme="system"] .theme-button:hover,:root[data-theme="system"] .registry-clear:hover{background:#202124;color:#fff;border-color:#8b949e}:root[data-theme="system"] .theme-button:active,:root[data-theme="system"] .registry-clear:active{background:#2a2a2d;border-color:#a1a1aa}}:root[data-theme="light"] .settings-row>.registry-clear:hover{background:#dce4eb;color:#17202a;border-color:#aab7c4}:root[data-theme="light"] .settings-row>.registry-clear:active{background:#cbd5df;color:#17202a}:root[data-theme="light"] .log-clear{color:#4c5966}:root[data-theme="light"] .log-clear:hover{color:#17202a;background:#dce4eb}:root[data-theme="light"] .log-clear:active{color:#17202a;background:#cbd5df}
+@media (prefers-color-scheme:dark){:root[data-theme="system"] .settings-overlay{background:#0a0a0acc}:root[data-theme="system"] .settings-card{background:#121212;border-color:#3f4148;box-shadow:0 12px 32px #0009}:root[data-theme="system"] .settings-card h2{color:#fafafa}:root[data-theme="system"] .theme-switch,:root[data-theme="system"] .worker-switch{border-color:#3f4148}:root[data-theme="system"] .theme-switch button,:root[data-theme="system"] .worker-switch button{color:#f3f4f6;border-right-color:#3f4148}:root[data-theme="system"] .theme-switch button:hover,:root[data-theme="system"] .worker-switch button:hover{background:#232323}:root[data-theme="system"] .theme-switch button.active,:root[data-theme="system"] .worker-switch button.active{background:#fafafa;color:#0a0a0a}:root[data-theme="system"] .theme-button,:root[data-theme="system"] .registry-clear{background:#171717;color:#f3f4f6;border:1px solid #6b6b6b}:root[data-theme="system"] .theme-button:hover,:root[data-theme="system"] .registry-clear:hover{background:#202124;color:#fff;border-color:#8b949e}:root[data-theme="system"] .theme-button:active,:root[data-theme="system"] .registry-clear:active{background:#2a2a2d;border-color:#a1a1aa}}:root[data-theme="light"] .settings-row>.registry-clear:hover{background:#dce4eb;color:#17202a;border-color:#aab7c4}:root[data-theme="light"] .settings-row>.registry-clear:active{background:#cbd5df;color:#17202a}:root[data-theme="light"] .log-clear{color:#4c5966}:root[data-theme="light"] .log-clear:hover{color:#17202a;background:#dce4eb}:root[data-theme="light"] .log-clear:active{color:#17202a;background:#cbd5df}
 :root[data-theme="light"] .secondary,:root[data-theme="system"] .secondary{background:var(--surface);color:var(--text);border-color:var(--border)}
 :root[data-theme="light"] .primary,:root[data-theme="system"] .primary{background:#17202a;color:#fff}
 :root[data-theme="light"] .check:hover,:root[data-theme="system"] .check:hover{background:#17202a0c;color:var(--text)}
@@ -50,9 +50,9 @@
 .theme-button{grid-column:auto;height:26px;padding:3px 2px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.registry-clear{overflow:visible;text-overflow:clip}
 :root[data-theme="light"] .update-version:hover,:root[data-theme="system"] .update-version:hover{color:#000}
 :root[data-theme="light"] .latest-version,:root[data-theme="system"] .latest-version{color:#000;text-shadow:0 0 6px #0005}
-:root[data-theme="light"] .update-overlay,:root[data-theme="system"] .update-overlay{background:#eef3f6dd}
-:root[data-theme="light"] .update-card,:root[data-theme="system"] .update-card{background:#fff;border-color:#d7dde5;box-shadow:0 12px 32px #29465522}
-:root[data-theme="light"] .update-card h2,:root[data-theme="system"] .update-card h2{color:#17202a}
+:root[data-theme="light"] .update-overlay,:root[data-theme="system"] .update-overlay,:root[data-theme="light"] .settings-overlay,:root[data-theme="system"] .settings-overlay{background:#eef3f6dd}
+:root[data-theme="light"] .update-card,:root[data-theme="system"] .update-card,:root[data-theme="light"] .settings-card,:root[data-theme="system"] .settings-card{background:#fff!important;border-color:#d7dde5;box-shadow:0 12px 32px #29465522;opacity:1}
+:root[data-theme="light"] .update-card h2,:root[data-theme="system"] .update-card h2,:root[data-theme="light"] .settings-card h2,:root[data-theme="system"] .settings-card h2{color:#17202a}:root[data-theme="light"] .settings-group>span,:root[data-theme="system"] .settings-group>span{color:#687482}:root[data-theme="light"] .settings-nav button,:root[data-theme="system"] .settings-nav button{color:#687482}:root[data-theme="light"] .settings-nav button:hover,:root[data-theme="system"] .settings-nav button:hover{background:#eef2f5;color:#17202a}
 :root[data-theme="light"] .update-card p,:root[data-theme="system"] .update-card p,:root[data-theme="light"] .update-countdown,:root[data-theme="system"] .update-countdown{color:#687482}
 
 /* Light-only interaction palette: override dark defaults that are otherwise
@@ -62,9 +62,9 @@
 :root[data-theme="light"] .hint .tip{background:#fff;border-color:#b8c3cf;color:#17202a;box-shadow:0 6px 16px #26384a1f}
 :root[data-theme="light"] .hint .tip::after{border-top-color:#b8c3cf}
 :root[data-theme="light"] .directories .hint .tip::after{border-top-color:transparent;border-right-color:#b8c3cf}
-:root[data-theme="light"] .secondary:hover{background:#eef2f5;border-color:#aab7c4;color:#17202a}
+:root[data-theme="light"] .secondary:hover{background:#e8edf2;border-color:#9aa8b6;color:#17202a}
 :root[data-theme="light"] .secondary:active{background:#dce4eb}
-:root[data-theme="light"] .primary:hover{background:#26384a;color:#fff;box-shadow:0 0 0 3px #26384a1a}
+:root[data-theme="light"] .primary:hover{background:#2c3e50;color:#fff}
 :root[data-theme="light"] .primary:active{background:#0f1720}
 :root[data-theme="light"] .win-btn:active{background:#cbd5df;color:#17202a}
 :root[data-theme="light"] .card label.log-auto{color:#687482}
@@ -74,3 +74,19 @@
 :root[data-theme="light"] .update-card{box-shadow:0 12px 32px #29465522}
 :root[data-theme="light"] .update-actions .secondary:hover{background:#eef2f5;color:#17202a}
 :root[data-theme="light"] .update-actions .primary:hover{background:#26384a;color:#fff}
+:root[data-theme="light"] .theme-switch,:root[data-theme="light"] .worker-switch{border-color:#d7dde5}
+:root[data-theme="light"] .theme-switch button,:root[data-theme="light"] .worker-switch button{color:#17202a;border-right-color:#d7dde5}
+:root[data-theme="light"] .theme-switch button:hover,:root[data-theme="light"] .worker-switch button:hover{background:#eef2f5}
+:root[data-theme="light"] .theme-switch button.active,:root[data-theme="light"] .worker-switch button.active{background:#17202a;color:#fff}
+:root[data-theme="light"] .sweep-button .hint .tip{color:#17202a}
+:root[data-theme="light"] .overview-divider{background:var(--border)}
+:root[data-theme="light"] .worker-led{background:#00AEAE}
+:root[data-theme="light"] .queue-idx{color:#00AEAE}
+:root[data-theme="light"] .overview-num{color:#17202a}
+:root[data-theme="light"] .overview-label{color:#687482}
+:root[data-theme="light"] .overview-label b{color:#17202a}
+:root[data-theme="light"] .log-error{color:#dc2626}
+:root[data-theme="light"] .queue-slots.scroll{scrollbar-color:#aeb9c5 var(--surface)}
+:root[data-theme="light"] .queue-slots.scroll::-webkit-scrollbar-track,:root[data-theme="light"] .queue-slots.scroll::-webkit-scrollbar-track-piece,:root[data-theme="light"] .queue-slots.scroll::-webkit-scrollbar-corner{background:var(--surface)}
+:root[data-theme="light"] .queue-slots.scroll::-webkit-scrollbar-thumb{background:#aeb9c5!important;border:2px solid var(--surface)!important;border-radius:0!important}
+:root[data-theme="light"] .queue-slots.scroll::-webkit-scrollbar-thumb:hover{background:#7d8d9b!important}

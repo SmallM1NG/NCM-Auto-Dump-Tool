@@ -29,11 +29,11 @@ pub struct AppState {
     pub monitor_stop: Mutex<Option<Arc<AtomicBool>>>,
     /// Snapshot of the running monitor session, if any.
     pub session: Mutex<Option<Session>>,
-    /// Set while the worker is decoding a file, so quitting can wait for it
-    /// instead of leaving a truncated output behind.
-    pub busy: Arc<AtomicBool>,
-    /// The single work queue. Both the watcher and manual drops push here, and
-    /// one worker drains it, so only one file is ever processed at a time.
+    /// How many workers are currently decoding a file. Quitting waits until
+    /// this returns to zero so an output file is never left truncated.
+    pub busy: Arc<std::sync::atomic::AtomicUsize>,
+    /// The shared work queue. Both the watcher and manual drops push here, and
+    /// the configured number of workers drain it together.
     pub queue_tx: Mutex<Option<std::sync::mpsc::Sender<String>>>,
     /// Files waiting in the queue.
     pub pending: Arc<std::sync::atomic::AtomicUsize>,
@@ -62,7 +62,7 @@ fn start_tray_flash(app: &tauri::AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(500));
             let state = app.state::<AppState>();
             let enabled = state.config.lock().map(|c| c.enable_tray_flash).unwrap_or(false);
-            let busy = state.busy.load(std::sync::atomic::Ordering::Relaxed);
+            let busy = state.busy.load(std::sync::atomic::Ordering::Relaxed) > 0;
             let waiting = state.pending.load(std::sync::atomic::Ordering::Relaxed);
             let active = busy || waiting > 0;
             let Some(tray) = app.tray_by_id("main") else { continue };
@@ -120,7 +120,7 @@ pub fn run() {
             config: Mutex::new(initial),
             monitor_stop: Mutex::new(None),
             session: Mutex::new(None),
-            busy: Arc::new(AtomicBool::new(false)),
+            busy: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             queue_tx: Mutex::new(None),
             pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             processed: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -155,6 +155,19 @@ pub fn run() {
                 .visible(false)
                 .always_on_top(always_on_top)
                 .build()?;
+            // WebView otherwise consumes Esc as a browser accelerator before
+            // the page listener can close an overlay.
+            let _ = window.with_webview(|webview| unsafe {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller, ICoreWebView2Settings3};
+                use windows_core::Interface;
+                if let Ok(core) = webview.controller().cast::<ICoreWebView2Controller>().and_then(|c| c.CoreWebView2()) {
+                    if let Ok(settings) = core.Settings() {
+                        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+                        }
+                    }
+                }
+            });
             // 无边框窗口的最小尺寸存在一个容易忽略的差异：Tao 的
             // `min_inner_size` 在 Windows 上最终会参与外框尺寸限制，而
             // 自建标题栏属于客户区的一部分。直接限制 420x700 时，实际
